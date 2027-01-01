@@ -1,114 +1,109 @@
-# NutriTrack 🍽️
+# NutriTrack
 
-App de tracking de calorias com estimativa por foto via IA (Gemini).
-**Alvo atual: iOS** (build cloud via GitHub Actions) + **web** para teste imediato no telemóvel.
+NutriTrack is a Flutter nutrition-tracking application for iOS and the web. It combines meal-photo analysis with editable food entries, a daily nutrition dashboard and manual logging, so users can review estimates rather than relying on them blindly.
 
-## Localização do projeto
+[Web app](https://eugm1204.github.io/nutritrack/) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
-`C:\Users\dznga\Desktop\calorie_tracker`
+## Features
 
-## Stack
+- **Photo-based meal logging:** Google Gemini estimates food items, portions, calories and macronutrients; users can review and edit the results before saving.
+- **Manual food logging:** search Open Food Facts and the local food list, or enter items manually.
+- **Nutrition dashboard:** daily calorie goals, meal history and a seven-day overview.
+- **Personal settings:** calorie and nutrition goals, weight and objectives.
+- **Authentication:** Supabase email/password or magic-link sign-in, with optional Google and Apple authentication.
 
-- **Flutter** — UI (iOS + web)
-- **Supabase** — autenticação, Postgres (metas/refeições), storage (fotos), edge functions
-- **Google Gemini** — visão: identifica alimentos e estima calorias
+NutriTrack is a developing project, not a medical device. Photo-based estimates may be inaccurate and should not be used as a substitute for professional nutrition or medical advice.
 
-## Funcionalidades
+## Project architecture
 
-- 📷 Foto do prato → IA estima calorias e itens (editáveis antes de guardar)
-- 🍎 Adicionar sem foto: banco de alimentos (Open Food Facts + lista local) ou registo manual
-- 🔑 Login com senha ou link mágico (email)
-- 📅 Histórico: ver/apagar refeições de dias anteriores
-- 🎯 Meta diária de calorias com anel de progresso
-- 📊 Gráfico dos últimos 7 dias
-- ⚙️ Definições: meta diária, peso e objetivo (perder/manter/ganhar)
+| Component | Purpose |
+| --- | --- |
+| Flutter / Dart | iOS and web interface |
+| Riverpod and GoRouter | Application state and navigation |
+| Supabase | Authentication, PostgreSQL, storage and Edge Functions |
+| Google Gemini | Meal-image analysis |
+| Open Food Facts | Food search and product information |
+| GitHub Actions | Web deployment and iOS build workflows |
 
-## Setup
+```text
+lib/
+  core/          Configuration, theme and routing
+  models/        Application data models
+  services/      Data access and AI integration
+  providers/     Riverpod state management
+  features/      Authentication, dashboard, meal logging and settings
+supabase/
+  schema.sql     Database schema and row-level security policies
+  functions/
+    analyze-meal/index.ts
+.github/workflows/
+  build-web.yml  Web build and GitHub Pages deployment
+  build-ios.yml  iOS build workflow
+test/            Flutter tests
+```
 
-### 1. Supabase
+## Getting started
 
-1. Cria um projeto em [supabase.com](https://supabase.com).
-2. No **SQL Editor**, cola e corre o conteúdo de [`supabase/schema.sql`](supabase/schema.sql) (tabelas `profiles` e `meals`, RLS, bucket `meal-photos`).
-3. Cria a edge function (deploy automático no dashboard ou CLI):
-   - Nome: `analyze-meal`
-   - Conteúdo: `supabase/functions/analyze-meal/index.ts`
-4. Nas **Edge Function Secrets**, define:
-   - `GEMINI_API_KEY` — cria em [aistudio.google.com](https://aistudio.google.com) (tier grátis)
-   - `GEMINI_MODEL` *(opcional)* — default `gemini-2.0-flash`
-5. Em **Authentication → Providers**, ativa Email (desativa "Confirm email" para login imediato).
+### Prerequisites
 
-### 2. Testar já no iPhone (web, sem Mac)
+- Flutter (stable) with a Dart SDK compatible with [pubspec.yaml](pubspec.yaml).
+- A Supabase project for authentication and storage.
+- A Gemini API key if you want to use meal-image analysis.
 
-1. Sobe o projeto para um repositório GitHub.
-2. Em **Settings → Secrets and variables → Actions**, cria:
-   - `SUPABASE_URL` — Settings → API no Supabase
-   - `SUPABASE_ANON_KEY` — a chave anon (publishable)
-3. O workflow `build-web.yml` publica o app em **GitHub Pages**.
-4. Abre `https://<utilizador>.github.io/<repo>/` no Safari do iPhone → **Partilhar → Adicionar ao ecrã de início** para usar como app.
-
-Teste local:
+Clone the repository and install dependencies:
 
 ```bash
-flutter run -d chrome --dart-define=SUPABASE_URL=https://SEU-PROJETO.supabase.co --dart-define=SUPABASE_ANON_KEY=SUA_CHAVE_ANON
+git clone https://github.com/eugm1204/nutritrack.git
+cd nutritrack
+flutter pub get
 ```
 
-> Nota: no iPhone, a câmara no Safari pode exigir permissão; o fluxo de galeria funciona sempre.
+### Configure Supabase
 
-### 3. Login com Google
+1. Create a test project at [Supabase](https://supabase.com).
+2. In its SQL Editor, apply [supabase/schema.sql](supabase/schema.sql).
+3. Enable the Email authentication provider. Keep email verification enabled for a public installation.
+4. Deploy the [analyze-meal](supabase/functions/analyze-meal/index.ts) Edge Function.
+5. Set `GEMINI_API_KEY` as a server-side Edge Function secret. Optionally set `GEMINI_MODEL` to an available model supported by your Gemini account. Obtain your own key from [Google AI Studio](https://aistudio.google.com/).
+6. Ensure the function's required Supabase environment variables are available: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`. Never expose the service-role key or Gemini API key in the Flutter client.
 
-1. **Google Cloud Console** ([console.cloud.google.com](https://console.cloud.google.com)):
-   - Cria um projeto (ex: "NutriTrack")
-   - **APIs & Services → OAuth consent screen** → tipo *External* → nome do app + email
-   - **Credentials → Create Credentials → OAuth Client ID** → tipo **Web application**
-   - **Authorized redirect URI**: `https://<project-ref>.supabase.co/auth/v1/callback`
-   - Copia o **Client ID** e o **Client Secret**
-2. **Supabase Dashboard** → **Authentication → Sign In / Providers → Google** → ativa e cola o Client ID/Secret.
-3. O botão "Continuar com Google" aparece no login automaticamente.
+**Known setup gap:** the current Edge Function expects an `analysis_logs` table for rate limiting, but the committed base schema does not define that table. Fresh deployments may need additional schema work before AI meal analysis can function. Use a disposable test project while developing.
 
-### 4. Login com Apple
+### Run locally
 
-Necessita de **Apple Developer paga ($99/ano)**:
-1. No **Apple Developer Portal**: cria um **Services ID** + **Sign in with Apple** (configured com o domínio e redirect URL do Supabase) e uma **Key**.
-2. **Supabase Dashboard** → **Authentication → Sign In / Providers → Apple** → cola Services ID, Team ID e Key ID + chave privada.
-3. No código: muda `AppConfig.showAppleLogin = true` em `lib/core/config.dart` — o botão fica visível no login.
+Replace the example values with the URL and publishable/anon key of your test Supabase project:
 
-### 3. Build iOS (.ipa)
-
-Sem Mac nem Apple Developer paga, o `.ipa` não é gerável — o workflow `build-ios.yml` está pronto:
-
-- Trigger manual (**Actions → Build iOS → Run workflow**) ou com tag `v*`.
-- Sem certificados: gera `.ipa` **não assinado** (artefato descarregável).
-- Com conta Apple Developer paga ($99/ano), adiciona os secrets para `.ipa` assinado:
-  - `APPLE_CERTIFICATE_P12` (certificado exportado, base64)
-  - `APPLE_CERTIFICATE_PASSWORD`
-  - `APPLE_PROFILE` (provisioning profile, base64)
-  - `KEYCHAIN_PASSWORD`
-- Instalar num iPhone sem Mac: ferramentas como Sideloadly precisam de conta paga ou de um Mac.
-
-## Estrutura
-
-```
-lib/
-  core/          config, tema, router
-  models/        Meal, MealItem, Profile, VisionAnalysis
-  services/      visão IA, repositórios (meals, profile)
-  providers/     providers Riverpod
-  features/
-    auth/        login/registo
-    dashboard/   anel de calorias + refeições do dia + gráfico semanal
-    add_meal/    foto → análise IA → confirmação/edição
-    settings/    meta diária, peso, objetivo
-supabase/
-  schema.sql                        schema + RLS + bucket
-  functions/analyze-meal/index.ts   edge function (Gemini)
-.github/workflows/
-  build-web.yml                     deploy GitHub Pages (teste no iPhone)
-  build-ios.yml                     build do .ipa (pronto para o futuro)
+```bash
+flutter run -d chrome --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY
 ```
 
-## Testes
+The existing web build is linked above. On an iPhone, the web app may also be added to the Home Screen from Safari. Camera support depends on browser permissions; gallery upload is an alternative.
+
+### Optional sign-in providers
+
+- **Google:** create a Web OAuth client in Google Cloud, use your Supabase Auth callback URL as an authorized redirect URI, and configure Google in Supabase Auth with the OAuth client credentials.
+- **Apple:** configure Sign in with Apple in an Apple Developer account and Supabase Auth. The Apple sign-in control is currently disabled by `AppConfig.showAppleLogin` in [lib/core/config.dart](lib/core/config.dart); enable it only after completing the provider configuration.
+
+### Build and deploy
+
+- [Web workflow](.github/workflows/build-web.yml): configure the `SUPABASE_URL` and `SUPABASE_ANON_KEY` GitHub Actions secrets and set GitHub Pages to serve the `gh-pages` branch. The workflow builds and publishes the web app on pushes to `main` or manual runs.
+- [iOS workflow](.github/workflows/build-ios.yml): run manually or trigger with a version tag. Signed iOS distribution requires Apple's signing credentials and provisioning profile. The existing workflow also attempts an unsigned build when no signing certificate is configured; unsigned builds are not directly installable through the normal iOS distribution process.
+
+### Run checks
 
 ```bash
 flutter analyze
 flutter test
 ```
+
+## Privacy and external services
+
+A configured deployment uses Supabase to store account and meal data and may send meal images to Google Gemini for analysis. The current schema makes the meal-photo storage bucket publicly readable; review and harden the storage configuration before hosting real user data. Use synthetic meals and test accounts when developing or sharing screenshots. External providers have their own terms, data policies and usage limits.
+
+## Contributing
+
+Contributions to accessibility, translations, food-data integration, documentation, tests, privacy and bug fixes are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+
+## License
+
+The project's original source code is available under the [MIT License](LICENSE). Third-party dependencies and external services remain subject to their own licenses and terms.
